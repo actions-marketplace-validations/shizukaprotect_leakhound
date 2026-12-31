@@ -12,6 +12,7 @@ say which.
 - The fingerprint of hex-encoded text, such as `user:password` written in hex, was a hash of the value, so a weak
   password could be guessed from a baseline or SARIF file, and reports showed its first characters. Such values are now
   identified by place and redacted whole. An existing baseline shows them once as new. By @Vuap12 in #83.
+  ([GHSA-wf94-36gc-jg98](https://github.com/shizukaprotect/hushhound/security/advisories/GHSA-wf94-36gc-jg98))
 - Writing a report over an existing file keeps that file's permissions. A report that only its owner could read
   became readable by everyone. By @Vuap12 in #79.
 
