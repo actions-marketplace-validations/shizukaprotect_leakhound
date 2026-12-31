@@ -15,6 +15,8 @@ func TestURLCredentialForms(t *testing.T) {
 		`url = "rediss://:` + pw + `@10.0.0.5:6380"`,
 		"Postgres://app:" + pw + "@db.internal/app",
 		"HTTPS://bob:" + pw + "@git.internal/x.git",
+		"redis://:" + pw + "@myexample.com:6379/0", // a real, registrable name: only example.com itself is reserved
+		"postgres://app:" + pw + "@fakeexample.org/app",
 	} {
 		var got []string
 		for _, r := range rules.Builtin() {
@@ -31,6 +33,7 @@ func TestURLCredentialForms(t *testing.T) {
 	for _, line := range []string{
 		"redis://:" + pw + "@localhost:6379",
 		"redis://:" + pw + "@redis.example.com",
+		"redis://:" + pw + "@redis.example.com.:6379", // the root dot does not change the host
 		"redis://:${REDIS_PASSWORD}@cache.internal",
 		"redis://:$REDIS_PASSWORD@cache.internal",
 		"redis://:password@cache.internal",

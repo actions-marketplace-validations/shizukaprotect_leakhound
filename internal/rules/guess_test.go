@@ -2,6 +2,7 @@ package rules_test
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"testing"
 
 	"github.com/shizukaprotect/hushhound/internal/rules"
@@ -13,6 +14,8 @@ func TestUnguessable(t *testing.T) {
 	for _, v := range []string{
 		"Summer2026!", "S3cr3tP4ssw0rdF0rPr0d2026!!", "MyD4t4b4s3Xy9Kq2Lm7Zp4Rt8", "correct-Horse-battery-Staple-9",
 		b64([]byte("admin:Summer2026!!")), b64([]byte("deploy:Kx9-kedi-Balkon-77")), "abcdefabcdef",
+		// hex of text hides it just as base64 does
+		hex.EncodeToString([]byte("admin:Summer2026!!")), hex.EncodeToString([]byte("deploy:Kx9-kedi-Balkon-77")),
 		td.Rand(1, 16, td.Alnum),
 		// lengths of an MD5, SHA-1 or SHA-2: may be the hash of a password
 		td.Rand(2, 32, "0123456789abcdef"), td.Rand(3, 40, "0123456789abcdef"),
@@ -23,17 +26,17 @@ func TestUnguessable(t *testing.T) {
 		}
 	}
 	// generated values may be doubted now and then, but not as a rule
-	alnum, hex := 0, 0
+	alnum, hexes := 0, 0
 	for seed := int64(1); seed <= 200; seed++ {
 		if rules.Unguessable(td.Rand(seed, 32, td.Alnum)) {
 			alnum++
 		}
 		if rules.Unguessable(td.Rand(seed, 48, "0123456789abcdef")) {
-			hex++
+			hexes++
 		}
 	}
-	if alnum < 180 || hex < 190 {
-		t.Errorf("recognized %d of 200 random strings and %d of 200 hex strings", alnum, hex)
+	if alnum < 180 || hexes < 190 {
+		t.Errorf("recognized %d of 200 random strings and %d of 200 hex strings", alnum, hexes)
 	}
 }
 

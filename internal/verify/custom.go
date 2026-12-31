@@ -57,7 +57,13 @@ func (r *Request) Compile() error {
 		return fmt.Errorf("%s cannot be part of the host", Placeholder)
 	}
 	r.host = u.Host
-	used := strings.Contains(r.URL+r.Body, Placeholder)
+	// A fragment (after #) is never sent to the server, so a secret written only
+	// there would not be carried by the request at all.
+	sent := r.URL
+	if i := strings.Index(sent, "#"); i >= 0 {
+		sent = sent[:i]
+	}
+	used := strings.Contains(sent+r.Body, Placeholder)
 	for name, value := range r.Headers {
 		if !headerName(name) || strings.ContainsAny(value, "\r\n") {
 			return fmt.Errorf("%q is not a header", name)
@@ -68,6 +74,9 @@ func (r *Request) Compile() error {
 		used = used || strings.Contains(value, Placeholder)
 	}
 	if !used {
+		if strings.Contains(r.URL, Placeholder) {
+			return fmt.Errorf("%s in the fragment of the url (after #) is never sent to the server; write it in the path, the query, a header or the body", Placeholder)
+		}
 		return fmt.Errorf("the request does not carry the secret: write %s where it goes", Placeholder)
 	}
 	if r.Live == "" {

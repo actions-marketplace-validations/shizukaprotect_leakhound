@@ -2,6 +2,7 @@ package rules
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -45,6 +46,10 @@ func Unguessable(v string) bool {
 		return false
 	}
 	if isHex(v) {
+		// and so does hex of text
+		if raw, err := hex.DecodeString(v); err == nil && mostlyText(raw) {
+			return false
+		}
 		return !MaybeHash(v)
 	}
 	if Entropy(v) < 4 || ClassChanges(v) < 0.4 {

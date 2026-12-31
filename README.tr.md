@@ -10,8 +10,8 @@ hushhound; dosyalarınızı, git geçmişinizin her commit'ini ve yapmak üzere 
 anahtarları, token'lar, özel anahtarlar ve parolalar için tarar. 254 kural, kuralların
 yakalamadıkları için yerleşik bir sınıflandırıcı, tek bir program. Ağa yalnızca `--verify` ile anahtar kontrolü istediğinizde çıkar.
 
-Bu sayfa kurulumu ve temel kullanımı anlatır. Kurallar, yapılandırma ve karşılaştırmalı test
-sonuçlarının tamamı [İngilizce README](README.md)'de.
+Bu sayfa kurulumu, temel kullanımı ve yapılandırmayı anlatır. Komutların, kuralların ve
+karşılaştırmalı test sonuçlarının tamamı [İngilizce README](README.md)'de.
 
 ## Hızlı başlangıç
 
@@ -125,6 +125,121 @@ jobs:
 Bulgular pull request üzerinde **not** olarak, iş sayfasında **özet tablo** olarak ve SARIF
 yüklemesiyle **Security** sekmesinde uyarı olarak görünür. Girdiler ve sürüm sabitleme için
 [İngilizce README](README.md#github-action)'ye bakın.
+
+## Yapılandırma
+
+Tek bir satırı yorumla susturun:
+
+```python
+TEST_KEY = "AKIAIOSFODNN7EXAMPLE"  # hushhound:allow
+```
+
+<details>
+<summary><b><code>.hushhound.json</code> başvurusu</b></summary>
+
+Dosyayı deponun kök klasörüne koyun. Bütün alanlar isteğe bağlıdır. Bilinmeyen bir alan, kural
+kimliği ya da önem derecesi hata sayılır; her şeyle eşleşen bir kalıp da öyle. Böylece bir yazım
+hatası, neyin tarandığını sessizce değiştiremez. `scan` ve `history` nelerin dışarıda bırakıldığını
+söyler: izin verilen yollar, değerler ve satırlar ile kapatılan kurallar.
+
+```json
+{
+  "disable": ["jwt"],
+  "allow": {
+    "paths": ["docs/", "**/testdata/**", "*.min.js"],
+    "regexes": ["^sk_test_"]
+  },
+  "rules": [
+    {
+      "id": "acme-api-key",
+      "description": "ACME internal API key",
+      "severity": "high",
+      "regex": "\\b(acme_[a-z0-9]{32})\\b",
+      "group": 1,
+      "keywords": ["acme_"]
+    }
+  ],
+  "max_file_size": 5242880
+}
+```
+
+| Alan | Anlamı |
+| --- | --- |
+| `disable` | Kapatılacak kuralların kimlikleri (`hushhound rules` ile listelenir); `ml-secret` sınıflandırıcıyı kapatır |
+| `allow.paths` | Atlanacak dosyalar, gitignore tarzı kalıplarla; baştaki `/`, taramanın kök klasörü demektir (`/build/`). Yalnızca `*`, `**` ve `?` özeldir: `[` olduğu gibi okunur (`pages/[id].js`), başında `!` olan bir kalıp da dosyaları geri getirmez |
+| `allow.regexes` | Sır bunlardan biriyle eşleşirse bulgu elenir |
+| `rules` | Kendi kurallarınız: `regex` zorunludur, `group` sırrı tutan yakalama grubunu seçer, küçük harfli `keywords` taramayı hızlandırır, `"entropy": true` ayrıca rastgele görünen bir değer ister, `when` eşleşmenin karşılaması gereken bir [koşuldur](#kendi-kurallarınız-için-koşullar-ve-kontroller), `verify` ise `--verify` seçeneğine eşleşmenin nasıl kontrol edileceğini söyler |
+| `max_file_size` | Bundan büyük dosyalar atlanır, bayt cinsinden (varsayılan 5 MiB) |
+
+</details>
+
+### Kendi kurallarınız için koşullar ve kontroller
+
+Bir regex çoğu zaman gereğinden fazla şeyle eşleşir. `when`, koşulu karşılamayan eşleşmeleri eler;
+`verify` ise `--verify` seçeneğinin, bir eşleşmenin hâlâ geçerli olup olmadığını sizin kendi
+servisinize sormasını sağlar:
+
+```json
+{
+  "rules": [
+    {
+      "id": "acme-api-key",
+      "regex": "\\bacme_[A-Za-z0-9]{32}\\b",
+      "keywords": ["acme_"],
+      "when": "entropy(secret) > 3.5 && !contains(path, '/fixtures/')",
+      "verify": {
+        "url": "https://api.acme.example/v1/me",
+        "headers": { "Authorization": "Bearer {secret}" },
+        "live": "status == 200 && json('user.active') == true",
+        "rejected": "status == 401"
+      }
+    }
+  ]
+}
+```
+
+| | |
+| --- | --- |
+| `when` içindeki değerler | `secret`, `line` (sırrın geçtiği metin), `path` |
+| `live` ve `rejected` içindeki değerler | `status`, `body`, `json("a.b.0")` (JSON yanıtındaki tek bir alan, yoksa `null`) |
+| İşlevler | `len`, `entropy` (karakter başına bit), `lower`, `contains`, `starts_with`, `ends_with`, `matches(text, "regex")` |
+| İşleçler | `&&` `\|\|` `!` `==` `!=` `<` `<=` `>` `>=` ve parantezler; metinler `"` ya da `'` içinde yazılır |
+
+Koşuldaki bir yanlışlık, yapılandırma yüklenirken hata verir. `verify` içinde `method` ya `GET`
+(varsayılan) ya da bir `body` ile birlikte `POST` olur; `{secret}` yolda, sorguda, bir başlıkta ya
+da gövdede yer alabilir, ama sunucu adında asla yer alamaz. Yalnızca `https://` çalışır ve
+yönlendirmeler izlenmez. `rejected` yazılmazsa 401 ve 403 reddedilmiş sayılır; iki koşulu da
+karşılamayan bir yanıt `unknown` olur.
+
+**`verify` yalnızca `--config` ile adını verdiğiniz bir yapılandırmada çalışır.** hushhound, taranan
+klasörde bulduğu bir `.hushhound.json` içindeki `verify` alanını yok sayar ve bunu söyler. Aksi
+hâlde bir depo, içinde bulunan sırların herhangi bir sunucuya gönderilmesini sağlayabilirdi.
+
+<details>
+<summary><b>Var olan bir depo için baseline</b></summary>
+
+Daha önce hallettiğiniz bulguları (yenilenmiş anahtarlar, test verileri) kaydedin; tarama yalnızca
+yeni sırlarda hata versin. Sağlayıcı token'ları, özel anahtarlar ve uzun rastgele değerler, değerin
+özetinden (hash) tanınır; bu yüzden başka bir tanesi, nerede olursa olsun her zaman bildirilir. Bir
+parolanın özeti ise tahmin listesiyle geri çözülebilir. Bu nedenle, birinin kendi seçmiş olabileceği
+değerler yerlerinden tanınır: kural, dosya, atandığı ad ve kaç tane oldukları. O yerde bir tane daha
+çıkarsa hushhound hepsini bildirir, çünkü hangisinin yeni olduğunu bilemez. Bunun bedeli şudur: aynı
+yerde başka bir parolayla *değiştirilen* bir parolayı `scan` ve `staged` bildirmez (`history`
+bildirir).
+
+**Eski bir sürümden mi geliyorsunuz?** Baseline'ı 0.18.0 veya daha yeni bir sürümle yeniden yazın.
+0.16 ve 0.17'nin baseline'ları hâlâ yüklenir, ama bazı bulgular yeni gibi görünebilir ve bu dosyalar
+zayıf parolaların özetlerini içerebilir. 0.15 ve daha eskilerinki reddedilir; 0.14'e kadar olanlar
+her değerin özetini tutar. Önce bulguları gözden geçirin ve yayımlanmış bir baseline'daki zayıf
+parolayı sızmış sayın: eski dosya git geçmişinde kalır.
+
+```sh
+hushhound history --write-baseline .hushhound-baseline.json
+git add .hushhound-baseline.json
+hushhound history --baseline .hushhound-baseline.json
+```
+
+</details>
 
 ## Bir sır mı buldunuz?
 

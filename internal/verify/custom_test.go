@@ -103,9 +103,11 @@ func TestCustomCheckMistakes(t *testing.T) {
 		"not a header":       func(r *Request) { r.Headers["X"] = "a\r\nb" },
 		"comes from the url": func(r *Request) { r.Headers["host"] = "b.example" },
 		"does not carry":     func(r *Request) { r.Headers = nil },
-		`"live" is missing`:  func(r *Request) { r.Live = "" },
-		"live: at":           func(r *Request) { r.Live = "stats == 200" },
-		"rejected: ":         func(r *Request) { r.Rejected = "status" },
+		// a fragment is never sent to the server, so a secret only there is not carried
+		"never sent":        func(r *Request) { r.URL, r.Headers = "https://a.example/me#{secret}", nil },
+		`"live" is missing`: func(r *Request) { r.Live = "" },
+		"live: at":          func(r *Request) { r.Live = "stats == 200" },
+		"rejected: ":        func(r *Request) { r.Rejected = "status" },
 	} {
 		r := ok()
 		change(r)
@@ -114,6 +116,12 @@ func TestCustomCheckMistakes(t *testing.T) {
 		}
 	}
 	if err := ok().Compile(); err != nil {
+		t.Error(err)
+	}
+	// a fragment alongside a secret that is carried is harmless
+	r := ok()
+	r.URL = "https://a.example/me#{secret}"
+	if err := r.Compile(); err != nil {
 		t.Error(err)
 	}
 }

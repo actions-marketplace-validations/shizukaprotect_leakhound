@@ -267,7 +267,7 @@ func basicCredentials(v string) bool {
 
 // localHosts matches a URL whose host is this machine or a name reserved for examples and
 // tests (RFC 2606, RFC 6761): credentials for those reach nothing outside a developer's laptop.
-var localHosts = regexp.MustCompile(`(?i)@(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|[a-z0-9.\-]*\.?example(?:\.(?:com|org|net))?|[a-z0-9.\-]+\.(?:test|local|invalid|localhost))$`)
+var localHosts = regexp.MustCompile(`(?i)@(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|(?:[a-z0-9\-]+\.)*example(?:\.(?:com|org|net))?|[a-z0-9.\-]+\.(?:test|local|invalid|localhost))\.?$`)
 
 // noURLPassword matches URLs whose "password" protects nothing: localHosts, and CVS roots written as
 // URLs, where the first word is the access method and the second the user (cvs://:pserver:anoncvs@host).
