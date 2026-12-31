@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="hushhound, a dog on a scent trail: secret scanner for code and git history. 254 rules plus a machine-learning classifier, finds 2.1 times as many secrets as gitleaks, no dependencies." width="100%">
+  <img src="docs/banner.svg" alt="hushhound, a dog on a scent trail: secret scanner for code and git history. 274 rules plus a machine-learning classifier, finds 2.1 times as many secrets as gitleaks, no dependencies." width="100%">
 </p>
 
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
@@ -30,11 +30,11 @@
 
 ## Why hushhound
 
-- <img src="docs/icons/rules.svg" width="18" height="18" alt=""> **254 rules.** GitHub, AWS, Google, OpenAI, Anthropic, Stripe, Slack and 230+ more formats, private keys, passwords in URLs and headers, risky files.
+- <img src="docs/icons/rules.svg" width="18" height="18" alt=""> **274 rules.** GitHub, AWS, Google, OpenAI, Anthropic, Stripe, Slack and 250+ more formats, private keys, passwords in URLs and headers, risky files.
 - <img src="docs/icons/brain.svg" width="18" height="18" alt=""> **Finds what no pattern describes.** A small built-in classifier, trained on Samsung's labeled [CredData](#independent-samsung-creddata), judges values next to names like `password` or `apiKey`. On repositories it never saw it finds 2.1× as many credentials as the best of gitleaks, trufflehog, Nosey Parker and Kingfisher, at gitleaks' precision; 2.8× in audit mode.
 - <img src="docs/icons/target.svg" width="18" height="18" alt=""> **Few false alarms.** Checksum-verified tokens, placeholder and hash filters, and findings in test files marked `low`.
 - <img src="docs/icons/zap.svg" width="18" height="18" alt=""> **Fast.** One pass per line picks the rules that can match: 4× faster than gitleaks and 9× faster than trufflehog, classifier included.
-- <img src="docs/icons/key.svg" width="18" height="18" alt=""> **Sees through hiding.** Decodes base64 (Kubernetes secrets, CI variables), joins `"ghp_abc" + "def"` across lines, and opens zip, jar, tar, gzip and `docker save` images.
+- <img src="docs/icons/key.svg" width="18" height="18" alt=""> **Sees through hiding.** Decodes base64 (Kubernetes secrets, CI variables), joins `"ghp_abc" + "def"` across lines, and opens zip, jar, tar, gzip, bzip2, xz, zstd and `docker save` images.
 - <img src="docs/icons/check.svg" width="18" height="18" alt=""> **Knows what is live.** `--verify` asks 21 providers (GitHub, AWS, Slack, Stripe, OpenAI, Anthropic, npm, …) whether a key still works, with one read-only request each. Off by default.
 - <img src="docs/icons/history.svg" width="18" height="18" alt=""> **Whole history.** Finds secrets that a later commit "deleted", with the commit, author and date that added them.
 - <img src="docs/icons/shield.svg" width="18" height="18" alt=""> **Safe by default.** Secrets are redacted in every report, nothing leaves your machine unless you ask for `--verify`, and an untrusted repository cannot make it run code.
@@ -67,9 +67,9 @@ Exit codes: `0` clean, `1` secrets found, `2` error.
 
 | System | 64-bit Intel / AMD | 64-bit ARM |
 | --- | --- | --- |
-| Linux | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.19.0/hushhound_0.19.0_linux_amd64.tar.gz) | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.19.0/hushhound_0.19.0_linux_arm64.tar.gz) |
-| macOS | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.19.0/hushhound_0.19.0_darwin_amd64.tar.gz) | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.19.0/hushhound_0.19.0_darwin_arm64.tar.gz) |
-| Windows | [zip](https://github.com/shizukaprotect/hushhound/releases/download/v0.19.0/hushhound_0.19.0_windows_amd64.zip) | [zip](https://github.com/shizukaprotect/hushhound/releases/download/v0.19.0/hushhound_0.19.0_windows_arm64.zip) |
+| Linux | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.20.0/hushhound_0.20.0_linux_amd64.tar.gz) | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.20.0/hushhound_0.20.0_linux_arm64.tar.gz) |
+| macOS | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.20.0/hushhound_0.20.0_darwin_amd64.tar.gz) | [tar.gz](https://github.com/shizukaprotect/hushhound/releases/download/v0.20.0/hushhound_0.20.0_darwin_arm64.tar.gz) |
+| Windows | [zip](https://github.com/shizukaprotect/hushhound/releases/download/v0.20.0/hushhound_0.20.0_windows_amd64.zip) | [zip](https://github.com/shizukaprotect/hushhound/releases/download/v0.20.0/hushhound_0.20.0_windows_arm64.zip) |
 
 **Homebrew** (macOS, Linux):
 
@@ -100,7 +100,7 @@ docker run --rm -v "$PWD:/repo" ghcr.io/shizukaprotect/hushhound history
 **Linux**
 
 ```sh
-VERSION=0.19.0
+VERSION=0.20.0
 ARCHIVE=hushhound_${VERSION}_linux_amd64       # or linux_arm64
 curl -fsSLO "https://github.com/shizukaprotect/hushhound/releases/download/v${VERSION}/${ARCHIVE}.tar.gz"
 curl -fsSLO "https://github.com/shizukaprotect/hushhound/releases/download/v${VERSION}/SHA256SUMS"
@@ -112,7 +112,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 **macOS**
 
 ```sh
-VERSION=0.19.0
+VERSION=0.20.0
 ARCHIVE=hushhound_${VERSION}_darwin_arm64      # or darwin_amd64 on Intel
 curl -fsSLO "https://github.com/shizukaprotect/hushhound/releases/download/v${VERSION}/${ARCHIVE}.tar.gz"
 curl -fsSLO "https://github.com/shizukaprotect/hushhound/releases/download/v${VERSION}/SHA256SUMS"
@@ -124,7 +124,7 @@ shasum -a 256 --check --ignore-missing SHA256SUMS &&
 **Windows** (PowerShell)
 
 ```powershell
-$Version = "0.19.0"
+$Version = "0.20.0"
 $Archive = "hushhound_${Version}_windows_amd64"   # or windows_arm64
 Invoke-WebRequest "https://github.com/shizukaprotect/hushhound/releases/download/v$Version/$Archive.zip" -OutFile "$Archive.zip"
 (Get-FileHash "$Archive.zip" -Algorithm SHA256).Hash   # compare with the line in SHA256SUMS
@@ -135,7 +135,7 @@ Expand-Archive "$Archive.zip" -DestinationPath .
 **Build provenance:** every release file is attested by this repository's release workflow.
 
 ```sh
-gh attestation verify hushhound_0.19.0_linux_amd64.tar.gz --repo shizukaprotect/hushhound
+gh attestation verify hushhound_0.20.0_linux_amd64.tar.gz --repo shizukaprotect/hushhound
 ```
 
 </details>
@@ -145,9 +145,11 @@ gh attestation verify hushhound_0.19.0_linux_amd64.tar.gz --repo shizukaprotect/
 | Command | What it scans |
 | --- | --- |
 | `hushhound scan [path]` | Files in a directory; in a git repository, tracked files plus untracked ones that are not ignored |
+| `hushhound scan -` | What is piped in: text of any length, or an archive |
 | `hushhound history [path] [revisions]` | Lines added by every commit, or only the given revisions |
 | `hushhound staged [path]` | What `git commit` is about to record (the pre-commit hook runs this) |
-| `hushhound install-hook [path]` | Installs a git pre-commit hook |
+| `hushhound pre-push [remote]` | The commits `git push` is about to send (the pre-push hook runs this) |
+| `hushhound install-hook [path]` | Installs a git pre-commit hook, or with `--pre-push` a pre-push hook |
 | `hushhound rules` | Lists every rule with its severity (`--format json` for scripts; [searchable list](https://shizukaprotect.github.io/hushhound/rules.html)) |
 
 ```sh
@@ -159,7 +161,8 @@ hushhound history --format csv --output leaks.csv      # for a spreadsheet
 hushhound scan --ml all                                # audit: also likely passwords, as low
 hushhound scan --verify                                # ask providers which keys still work
 hushhound scan --access                                # and whose they are and what they may do
-docker save myapp -o image.tar && hushhound scan image.tar   # every layer of an image
+docker save myapp | hushhound scan -                   # every layer of an image
+kubectl logs deploy/api | hushhound scan -             # the output of any command
 ```
 
 <details>
@@ -180,7 +183,7 @@ docker save myapp -o image.tar && hushhound scan image.tar   # every layer of an
 | `--keep-test-severity` | Do not lower findings in test files to `low` |
 | `--access` | Also say [whose each live key is and what it may do](#whose-key-is-it); turns on `--verify` |
 | `--verify` | Ask each key's provider whether it still works (see [Checking keys](#checking-keys-with---verify)); a live key becomes `high` |
-| `--no-archives` | `scan` only: skip zip, jar, tar and gzip files instead of opening them |
+| `--no-archives` | `scan` only: skip zip, jar, tar, gzip, bzip2, xz and zstd files instead of opening them |
 | `--ml` | Classifier: `confident` (default; machine-generated-looking values, `medium`), `all` (also likely passwords, `low`; for audits) or `off` |
 
 </details>
@@ -243,6 +246,9 @@ hushhound install-hook
 The hook scans only the lines being committed, in milliseconds, and never replaces a hook it
 did not install.
 
+`hushhound install-hook --pre-push` installs a second hook, which scans the commits a `git push` is about to
+send. It catches what was committed with `--no-verify` or before the first hook was there.
+
 <details>
 <summary><b>What a blocked commit looks like</b></summary>
 
@@ -274,10 +280,45 @@ Add to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/shizukaprotect/hushhound
-    rev: v0.19.0
+    rev: v0.20.0
     hooks:
       - id: hushhound
 ```
+
+</details>
+
+## Coding agents
+
+An agent that writes code can write a key into it too. `hushhound agent-hook` checks what
+[Claude Code](https://code.claude.com/docs/en/hooks) is about to write and refuses if there is a secret in it.
+Add this to `.claude/settings.json` in the project, or in your home folder for all projects:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "hushhound agent-hook" }]
+      }
+    ]
+  }
+}
+```
+
+<details>
+<summary><b>What it checks</b></summary>
+
+- Only new text counts: removing a key, or editing the line next to one, is allowed.
+- Files that git ignores, such as `.env`, and those in `allow.paths` are not checked.
+- It refuses from `medium` up; change that with `--min-severity`. The agent is told what was found, with
+  the secret redacted.
+- Add `Bash` to the matcher to check commands as well. That also stops commands that only use a key.
+- If the call cannot be checked, because `.hushhound.json` has a mistake in it, say, it is refused as well. If
+  `hushhound` is not installed, Claude Code goes on without the check.
+
+It is a safety net like the git hooks, not a wall: an agent that may run commands can write a file in other
+ways, or add a `hushhound:allow` comment. Keep the pre-commit hook too.
 
 </details>
 
@@ -331,7 +372,7 @@ page, and, with the SARIF upload, as alerts in the **Security** tab.
 Output: `findings`, the number of findings.
 
 At a release tag the action downloads that release's binary and checks it against
-`SHA256SUMS`, so it starts in seconds. `@v0` follows the newest 0.x release, `@v0.19.0` stays on
+`SHA256SUMS`, so it starts in seconds. `@v0` follows the newest 0.x release, `@v0.20.0` stays on
 one version, and a commit SHA (the strongest pin) builds from source with `actions/setup-go`.
 
 </details>
@@ -479,19 +520,19 @@ hushhound history --baseline .hushhound-baseline.json
 
 ## Rules
 
-**251 content rules and 3 file-name rules**, plus the classifier. Run `hushhound rules` for the full list.
+**271 content rules and 3 file-name rules**, plus the classifier. Run `hushhound rules` for the full list.
 
 | Area | Covers |
 | --- | --- |
 | <img src="docs/icons/branch.svg" width="18" height="18" alt=""> **Source hosting** | GitHub (classic tokens checksum verified), GitLab (personal, deploy, runner, trigger, feed, OAuth, agent, SCIM), Bitbucket, Atlassian |
 | <img src="docs/icons/package.svg" width="18" height="18" alt=""> **Registries** | npm (checksum verified), PyPI, RubyGems, Clojars, Docker Hub, JFrog Artifactory |
-| <img src="docs/icons/cloud.svg" width="18" height="18" alt=""> **Cloud** | AWS, Amazon Bedrock, Google, Google OAuth, Azure, Entra ID, Alibaba, DigitalOcean, Heroku, Fly.io, Cloudflare, Databricks, Supabase, PlanetScale, Neon, Render, Netlify |
+| <img src="docs/icons/cloud.svg" width="18" height="18" alt=""> **Cloud** | AWS, Amazon Bedrock, Google, Google OAuth, Azure, Entra ID, Alibaba, DigitalOcean, Heroku, Fly.io, Cloudflare, Databricks, Supabase, PlanetScale, Neon, Render, Netlify, Vercel, Railway, Upstash |
 | <img src="docs/icons/blocks.svg" width="18" height="18" alt=""> **Infrastructure** | HashiCorp Vault, Terraform Cloud, Pulumi, Doppler, Tailscale, 1Password, age |
-| <img src="docs/icons/brain.svg" width="18" height="18" alt=""> **AI** | OpenAI, Anthropic, Hugging Face, Perplexity, Groq, Replicate, xAI, OpenRouter, LangSmith, Langfuse, Pinecone |
-| <img src="docs/icons/card.svg" width="18" height="18" alt=""> **Payments** | Stripe, Shopify, Square, Braintree, Flutterwave, Shippo, Duffel, EasyPost |
-| <img src="docs/icons/message.svg" width="18" height="18" alt=""> **Messaging** | Slack, Discord, Teams, Telegram, Twilio, SendGrid, Brevo, Mailchimp, Mailgun, Zapier |
+| <img src="docs/icons/brain.svg" width="18" height="18" alt=""> **AI** | OpenAI, Anthropic, Hugging Face, Perplexity, Groq, Replicate, xAI, OpenRouter, LangSmith, Langfuse, Pinecone, ElevenLabs, Mistral, Cohere, DeepSeek |
+| <img src="docs/icons/card.svg" width="18" height="18" alt=""> **Payments** | Stripe, Shopify, Square, Braintree, Flutterwave, Shippo, Duffel, EasyPost, iyzico, PayTR |
+| <img src="docs/icons/message.svg" width="18" height="18" alt=""> **Messaging** | Slack, Discord, Teams, Telegram, Twilio, SendGrid, Brevo, Mailchimp, Mailgun, Resend, Zapier |
 | <img src="docs/icons/wrench.svg" width="18" height="18" alt=""> **Developer tools** | Grafana, Sentry, New Relic, Dynatrace, Postman, Linear, Notion, Airtable, Figma, Typeform, Sourcegraph, Buildkite, CircleCI, PostHog, HubSpot |
-| <img src="docs/icons/tag.svg" width="18" height="18" alt=""> **Keyword context** | 75 services whose keys have no prefix, matched next to the service's name: Asana, Algolia, Datadog, Dropbox, Twitch, Twitter, Zendesk, Plaid and more |
+| <img src="docs/icons/tag.svg" width="18" height="18" alt=""> **Keyword context** | 85 kinds of keys that have no prefix, matched next to the service's name: Asana, Algolia, Datadog, Dropbox, Twitch, Twitter, Zendesk, Plaid and more |
 | <img src="docs/icons/key.svg" width="18" height="18" alt=""> **Keys and credentials** | PEM, PuTTY and WireGuard private keys, JWTs, passwords in URLs, `Basic` and `Bearer` credentials, NTLM authenticate messages, `curl -u`, Docker and npm config credentials, high-entropy `secret = "..."` values |
 | <img src="docs/icons/brain.svg" width="18" height="18" alt=""> **Classifier** | Any value assigned to a secret-looking name (`password`, `x-auth-token`, `<add key="DbPassword" value="…">`, `--token …`) that 300 small decision trees judge to be a real credential; reported as `ml-secret` with its probability |
 | <img src="docs/icons/file.svg" width="18" height="18" alt=""> **Files** | `.env`, `id_rsa`, `*.pem`, `*.p12`, keystores, `.netrc`, `.git-credentials`, `terraform.tfstate` |
@@ -610,7 +651,7 @@ not precision; CredData above remains the held-out test.
 | Findings on code with no real secrets | 200 | 207 | 75 | 325 | **60** |
 | …of which outside test files | 41 | n/a | n/a | n/a | n/a |
 | Planted secrets found (of 36) | **36** | 34 | 23 | 29 | 30 |
-| Rules or detectors | 254 + classifier | ~220 | **~900** | 183 | ~610 |
+| Rules or detectors | 274 + classifier | ~220 | **~900** | 183 | ~610 |
 | Checks if a key is live (network) | opt-in, 21 providers | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/check.svg" width="16" height="16" alt="yes"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/check.svg" width="16" height="16" alt="yes"> |
 | Redaction by default | <img src="docs/icons/check.svg" width="16" height="16" alt="yes"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> |
 | File-name rules (`.env`, `id_rsa`) | <img src="docs/icons/check.svg" width="16" height="16" alt="yes"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> | <img src="docs/icons/cross.svg" width="16" height="16" alt="no"> |
@@ -713,8 +754,9 @@ against their providers. **Choose gitleaks** for a long track record. Running tw
   count. Up to three levels deep; at most 1 GiB, or 200 times the archive's size if that is less (but
   never less than 64 MiB), is scanned, and 4 GiB decompressed. A warning says when something is left
   out: encrypted, damaged or overlapping entries, unknown compression. A zip at the end of another
-  file (a self-extracting program) is mentioned, not read. xz, bzip2, zstd, 7-Zip and RAR
-  files are counted, not read. Entries are streamed: an entry
+  file (a self-extracting program) is mentioned, not read. 7-Zip and RAR
+  files are counted, not read. A warning also names xz and zstd files that need a window of more than 64 and 8 MB
+  (`zstd --long`) or a filter besides LZMA2. Entries are streamed: an entry
   larger than `max_file_size` is skipped after a look at its first bytes unless it is itself an
   archive, and a nested zip over 32 MiB goes through a temporary file. A 400 KB zip bomb that
   expands to 400 MB used 19 MB of memory in our test (1.3 GB before 0.15).

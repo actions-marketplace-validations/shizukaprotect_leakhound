@@ -34,6 +34,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+The formats of the keys of ElevenLabs, Resend, Vercel, Railway, Upstash, Mistral, Cohere and DeepSeek
+were cross-checked against betterleaks (https://github.com/betterleaks/betterleaks), Kingfisher
+(https://github.com/mongodb/kingfisher) and trufflehog (https://github.com/trufflesecurity/trufflehog).
+No code of theirs is included.
+
+The zstd decoder in internal/zstd is a copy of the package of the same name in the Go standard library
+(https://go.dev), Copyright The Go Authors, under the BSD license in internal/zstd/LICENSE.
+
 Evaluation data, not distributed: ml/credsweeper_check.py reads the test samples of Samsung
 CredSweeper (https://github.com/Samsung/CredSweeper, MIT License, Copyright (c) 2021 Samsung),
 which the user clones separately. No file from it is included in hushhound or used in training.

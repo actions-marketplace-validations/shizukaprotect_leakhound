@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -13,6 +14,10 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strings"
+
+	"github.com/shizukaprotect/hushhound/internal/xz"
+	"github.com/shizukaprotect/hushhound/internal/zstd"
 )
 
 // Archives are read with fixed budgets, so a zip bomb or a deeply nested archive costs at most
@@ -29,7 +34,9 @@ const (
 	// maxUnpacked caps the bytes decompressed from one top-level archive. Skipping an entry of a
 	// compressed tar still means decompressing it, which maxArchiveTotal does not count.
 	maxUnpacked = 4 << 30
-	zipInMemory = 32 << 20
+	// maxUnpackedSlow is the same once a format was met that takes several times as long as gzip.
+	maxUnpackedSlow = 1 << 30
+	zipInMemory     = 32 << 20
 	// maxExpansion times its own size, but at least minArchiveTotal, is what is scanned of an
 	// archive. Source code compresses to a tenth or so.
 	maxExpansion    = 200
@@ -43,6 +50,9 @@ const (
 	zipArchive
 	gzipStream
 	tarArchive
+	bzip2Stream
+	xzStream
+	zstdStream
 )
 
 // sniff tells an archive by its first bytes, not its name: docker image layers have none.
@@ -54,17 +64,26 @@ func sniff(head []byte) archiveKind {
 		return gzipStream
 	case len(head) >= 262 && bytes.Equal(head[257:262], []byte("ustar")):
 		return tarArchive
+	case len(head) >= 10 && bytes.HasPrefix(head, []byte("BZh")) && string(head[4:10]) == "1AY&SY":
+		return bzip2Stream
+	case bytes.HasPrefix(head, []byte("\xfd7zXZ\x00")):
+		return xzStream
+	case bytes.HasPrefix(head, []byte("\x28\xb5\x2f\xfd")):
+		return zstdStream
 	}
 	return notArchive
 }
 
-// opens reports whether head, the start of a file sniff took for a gzip or tar archive, holds a
+// opens reports whether head, the start of a file sniff took for a gzip, xz or tar archive, holds a
 // valid header. Text can start with the same bytes.
 func opens(kind archiveKind, head []byte) bool {
 	switch kind {
 	case gzipStream:
 		_, err := gzip.NewReader(bytes.NewReader(head))
 		return !errors.Is(err, gzip.ErrHeader)
+	case xzStream:
+		_, err := xz.NewReader(bytes.NewReader(head))
+		return !errors.Is(err, xz.ErrHeader)
 	case tarArchive:
 		_, err := tar.NewReader(bytes.NewReader(head)).Next()
 		return !errors.Is(err, tar.ErrHeader)
@@ -72,14 +91,14 @@ func opens(kind archiveKind, head []byte) bool {
 	return true
 }
 
-// packed recognizes compressed formats the standard library cannot read or hushhound does not.
+// packed recognizes compressed formats hushhound does not read.
 func packed(head []byte) bool {
-	for _, magic := range []string{"\xfd7zXZ\x00", "7z\xbc\xaf\x27\x1c", "\x28\xb5\x2f\xfd", "Rar!\x1a\x07"} {
+	for _, magic := range []string{"7z\xbc\xaf\x27\x1c", "Rar!\x1a\x07"} {
 		if bytes.HasPrefix(head, []byte(magic)) {
 			return true
 		}
 	}
-	return len(head) >= 10 && bytes.HasPrefix(head, []byte("BZh")) && string(head[4:10]) == "1AY&SY"
+	return false
 }
 
 // appendedZip reports whether a file that starts as something else ends with a zip archive, as a
@@ -267,25 +286,27 @@ func startsListed(r io.ReaderAt, files []*zip.File) bool {
 	return len(files) == 0
 }
 
-// stream walks a gzip or tar stream without holding it.
+// stream walks a tar archive or a compressed stream without holding it.
 func (w *archiveWalk) stream(r io.Reader, display string, kind archiveKind, depth int) {
 	if kind == tarArchive {
 		w.tar(r, display, depth)
 		return
 	}
-	gz, err := gzip.NewReader(r)
+	unpacked, err := decompress(r, kind)
 	if err != nil {
 		w.fail(fmt.Errorf("%s: %w", display, err))
 		return
 	}
-	defer gz.Close()
-	br := bufio.NewReader(&metered{w, &w.unpacked, gz, display})
+	if kind != gzipStream {
+		w.unpacked.left = min(w.unpacked.left, maxUnpackedSlow)
+	}
+	br := bufio.NewReader(&metered{w, &w.unpacked, unpacked, display})
 	head, _ := br.Peek(512)
 	if sniff(head) == tarArchive && opens(tarArchive, head) {
 		w.tar(br, display, depth)
 	} else {
 		// a single compressed file, config.json.gz, whose size the header does not give
-		w.entry(display, trimGz(path.Base(display)), br, -1, depth)
+		w.entry(display, trimPacked(path.Base(display)), br, -1, depth)
 	}
 }
 
@@ -414,8 +435,22 @@ func (w *archiveWalk) tar(r io.Reader, display string, depth int) {
 	}
 }
 
-func trimGz(name string) string {
-	if ext := path.Ext(name); ext == ".gz" || ext == ".tgz" {
+func decompress(r io.Reader, kind archiveKind) (io.Reader, error) {
+	switch kind {
+	case bzip2Stream:
+		return bzip2.NewReader(r), nil
+	case xzStream:
+		return xz.NewReader(r)
+	case zstdStream:
+		return zstd.NewReader(r), nil
+	}
+	return gzip.NewReader(r)
+}
+
+// trimPacked is the name of the file inside a compressed one.
+func trimPacked(name string) string {
+	switch ext := path.Ext(name); strings.ToLower(ext) {
+	case ".gz", ".tgz", ".bz2", ".tbz2", ".tbz", ".xz", ".txz", ".zst", ".tzst":
 		return name[:len(name)-len(ext)]
 	}
 	return name

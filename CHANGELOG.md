@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-31
+
+New rules, two new hooks and more archive formats. No option, config or report format changes. Projects that
+were clean may get new findings, and an existing baseline may show some findings once as new; the entries below
+say which.
+
+### Security
+- The fingerprint of hex-encoded text, such as `user:password` written in hex, was a hash of the value, so a weak
+  password could be guessed from a baseline or SARIF file, and reports showed its first characters. Such values are now
+  identified by place and redacted whole. An existing baseline shows them once as new. By @Vuap12 in #83.
+- Writing a report over an existing file keeps that file's permissions. A report that only its owner could read
+  became readable by everyone. By @Vuap12 in #79.
+
+### Added
+- 20 rules: ElevenLabs, Resend, Vercel, Railway, Upstash, Mistral, Cohere, DeepSeek, and the Turkish payment
+  providers iyzico and PayTR. Existing baselines may show such keys once as new, since they used to be
+  reported as `generic-secret` or `ml-secret`, if at all.
+- `hushhound scan -` reads standard input: logs and other output of any length, UTF-16, and archives such as
+  the output of `docker save`. The config is the `.hushhound.json` in the current directory.
+- `hushhound agent-hook`: a `PreToolUse` hook that stops Claude Code from writing a secret to a file git does not
+  ignore.
+- `hushhound install-hook --pre-push` installs a hook that scans the commits a push is about to send, and
+  `hushhound pre-push` is what it runs.
+- `scan` opens bzip2, xz and zstd files, `.tar.xz` and the like included. hushhound still has no dependencies: the
+  xz decoder is its own, the zstd one is that of the Go standard library.
+- The Turkish README covers the configuration. By @brawlokan12-maker in #86.
+
+### Fixed
+- `url-credentials` finds passwords for hosts such as `myexample.com`, which were taken for the reserved
+  `example.com`. `example.com.`, with a dot at the end, is now left out like `example.com`. By @Vuap12 in #84.
+- `history` reports a private key that replaced another at the commit that did it, not at the one before. By @Vuap12
+  in #80.
+- A `verify` check with `{secret}` only after the `#` of its URL is a config error: that part is never sent, so
+  every key got the same answer. By @Vuap12 in #82.
+
 ## [0.19.0] — 2026-12-28
 
 New options only. What is found does not change, and neither do existing baselines.

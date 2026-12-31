@@ -3,6 +3,10 @@ name: release
 # Publishes a release whenever VERSION changes on main and no tag for it exists yet:
 # tests, cross-compiled binaries for six platforms, SHA256SUMS, build provenance
 # attestations, and a GitHub release with the notes from CHANGELOG.md.
+#
+# If a run stops after the release is out, run it again: what is published stays as it is, and the
+# steps that are missing are done. "Re-run failed jobs" on the run that stopped is best, since it
+# is still at the released commit and can attest the container image. "Run workflow" works too.
 on:
   push:
     branches: [main]
@@ -36,15 +40,24 @@ jobs:
         run: |
           v="$(tr -d ' \n' < VERSION)"
           if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::VERSION must be x.y.z, got '$v'"; exit 1; fi
-          if gh release view "v$v" >/dev/null 2>&1; then
-            echo "v$v is already released"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if draft=$(gh release view "v$v" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" = true ]; then echo "::error::a draft of v$v was left behind; delete it and run this again"; exit 1; fi
+            # an old run started again must not take v0, latest and the packages back
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [ "$newest" != "v$v" ]; then echo "::error::v$v is not the newest release, $newest is"; exit 1; fi
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$v" --jq .sha)
+            echo "v$v is already released; doing only what is missing"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $v"; exit 1; }
           grep -q "hushhound_${v}_linux_amd64" README.md || { echo "::error::README.md still links to an older release; update its version numbers to $v"; exit 1; }
           grep -q "rev: v${v}" README.tr.md || { echo "::error::README.tr.md still names an older release in its pre-commit example; update it to v$v"; exit 1; }
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.v.outputs.skip != 'true'
+        if: steps.v.outputs.released != 'true'
         with:
           # go.mod names the oldest Go that can build hushhound; binaries are built with one that
           # still gets security fixes. Raise this, ci.yml, action.yml and the Dockerfile together.
@@ -52,10 +65,10 @@ jobs:
           check-latest: true
           cache: false # nothing other workflows left behind goes into a release
       - name: Test
-        if: steps.v.outputs.skip != 'true'
+        if: steps.v.outputs.released != 'true'
         run: go test ./...
       - name: Build
-        if: steps.v.outputs.skip != 'true'
+        if: steps.v.outputs.released != 'true'
         env:
           V: ${{ steps.v.outputs.version }}
         run: |
@@ -78,12 +91,12 @@ jobs:
           cat dist/SHA256SUMS
           ./build/hushhound_${V}_linux_amd64/hushhound version
       - name: Attest build provenance
-        if: steps.v.outputs.skip != 'true'
+        if: steps.v.outputs.released != 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: dist/*
       - name: Publish the release
-        if: steps.v.outputs.skip != 'true'
+        if: steps.v.outputs.released != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
@@ -99,51 +112,31 @@ jobs:
           \`\`\`
           EOF
           gh release create "v$V" dist/* --target "$GITHUB_SHA" --title "hushhound v$V" --notes-file notes.md
-      - name: Container image
-        if: steps.v.outputs.skip != 'true'
-        id: image
-        env:
-          GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.version }}
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx create --use --name multi
-          docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="v$V" \
-            -t "$image:$V" -t "$image:${V%%.*}" -t "$image:latest" \
-            --metadata-file meta.json --push .
-          echo "name=$image" >> "$GITHUB_OUTPUT"
-          echo "digest=$(python3 -c 'import json; print(json.load(open("meta.json"))["containerimage.digest"])')" >> "$GITHUB_OUTPUT"
-      - name: Attest the container image
-        if: steps.v.outputs.skip != 'true'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-name: ${{ steps.image.outputs.name }}
-          subject-digest: ${{ steps.image.outputs.digest }}
-          push-to-registry: true
       - name: Move the major version tag
-        if: steps.v.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
+          COMMIT: ${{ steps.v.outputs.commit }}
         # `uses: shizukaprotect/hushhound@v0` follows the newest 0.x release
         run: |
           major="v${V%%.*}"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$major" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" -f sha="$COMMIT" -F force=true >/dev/null
           else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$major" -f sha="$GITHUB_SHA" >/dev/null
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$major" -f sha="$COMMIT" >/dev/null
           fi
-          echo "$major -> $GITHUB_SHA"
+          echo "$major -> $COMMIT"
       - name: Update the Homebrew formula and the Scoop manifest
-        if: steps.v.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
         run: |
+          # not built in this run if the release was out already
+          [ -f dist/SHA256SUMS ] || gh release download "v$V" --pattern SHA256SUMS --dir dist
           python3 scripts/update-packages.py "$V" dist/SHA256SUMS
           git add Formula/hushhound.rb bucket/hushhound.json
-          if git diff --cached --quiet; then echo "packages up to date"; exit 0; fi
+          git fetch --depth=1 origin main # a run started again is still at the commit it began with
+          if git diff --cached --quiet FETCH_HEAD -- Formula bucket; then echo "packages up to date"; exit 0; fi
           # Commit through the Git Data API instead of git push: GitHub signs commits it
           # creates for the workflow token, so the package commit shows as Verified.
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
@@ -161,3 +154,67 @@ jobs:
           # not forced: if main moved since, the update fails rather than drop a commit
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$commit" >/dev/null
           echo "main -> $commit ($(gh api "repos/$GITHUB_REPOSITORY/git/commits/$commit" --jq .verification.verified))"
+      # The image comes last: nothing else depends on it, and the registry fails now and then.
+      - name: Container image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+          COMMIT: ${{ steps.v.outputs.commit }}
+          RELEASED: ${{ steps.v.outputs.released }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --name multi
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+          digest=""
+          if [ "$RELEASED" = true ]; then
+            if digest=$(digest_of "$image:$V" 2>inspect.err); then
+              echo "$image:$V is there already"
+              docker buildx imagetools create -t "$image:${V%%.*}" -t "$image:latest" "$image@$digest"
+            elif ! grep -qi 'not found' inspect.err; then
+              cat inspect.err; echo "::error::cannot tell whether $image:$V exists"; exit 1
+            fi
+          fi
+          if [ -z "$digest" ]; then
+            src=.
+            if [ "$COMMIT" != "$(git rev-parse HEAD)" ]; then # main has moved on since the release
+              git fetch --depth=1 origin "$COMMIT"
+              src="$RUNNER_TEMP/src"
+              git worktree add --detach "$src" "$COMMIT"
+            fi
+            docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="v$V" \
+              -t "$image:$V" -t "$image:${V%%.*}" -t "$image:latest" \
+              --metadata-file meta.json --push "$src"
+            digest=$(python3 -c 'import json; print(json.load(open("meta.json"))["containerimage.digest"])')
+          fi
+          # right after a push the registry may not find the image yet, and attesting it fails
+          for try in $(seq 12); do
+            if digest_of "$image@$digest" >/dev/null 2>&1; then break; fi
+            if [ "$try" = 12 ]; then echo "::error::the registry does not show $image@$digest"; exit 1; fi
+            sleep 10
+          done
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          if [ "$COMMIT" != "$GITHUB_SHA" ]; then
+            echo "::warning::this run did not attest the image: it is at another commit than the release, and the attestation would name the wrong one"
+          fi
+      - name: Attest the container image
+        id: attest
+        if: steps.v.outputs.commit == github.sha
+        continue-on-error: true # tried once more below
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - name: Wait before the second try
+        if: steps.attest.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the container image, second try
+        if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true

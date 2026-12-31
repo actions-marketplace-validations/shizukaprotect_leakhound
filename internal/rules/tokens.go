@@ -79,6 +79,7 @@ var alphabets = map[string][2]string{
 	"digit":  {"0-9", "0123456789"},
 	"url":    {"A-Za-z0-9_\\-", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"},
 	"b64":    {"A-Za-z0-9+/", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"},
+	"base58": {"1-9A-HJ-NP-Za-km-z", "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"},
 	"bech32": {"02-9ac-hj-np-z", "qpzry9x8gf2tvdw0s3jn54khce6mua7l"},
 	"BECH32": {"02-9AC-HJ-NP-Z", "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L"},
 }
@@ -146,7 +147,12 @@ func (t TokenFormat) Sample(seed int64) string {
 
 // Rule turns the format into a Rule.
 func (t TokenFormat) Rule() *Rule {
-	return &Rule{ID: t.ID, Description: t.Description, Severity: t.Severity,
+	var check func(string) bool
+	if strings.HasPrefix(t.ID, "vercel-") {
+		// four letters and an underscore also start C names (vci_transport_recv_…)
+		check = func(v string) bool { return ClassChanges(v) >= 0.3 && !IsPlaceholder(v) }
+	}
+	return &Rule{ID: t.ID, Description: t.Description, Severity: t.Severity, Check: check,
 		Keywords: []string{t.keyword()}, Regex: regexp.MustCompile(t.regex()), Group: 1,
 		Generated: randomBits(t.Parts) >= minGeneratedBits,
 		Glued:     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"}
@@ -293,5 +299,17 @@ func TokenFormats() []TokenFormat {
 		{"toss-payments-secret-key", "Toss Payments live secret key", h, []Part{Lit("live_sk_"), Run("alnum", 20, 64)}},
 		{"toss-payments-widget-secret-key", "Toss Payments live widget secret key", h, []Part{Lit("live_gsk_"), Run("alnum", 20, 80)}},
 		{"sidekiq-pro-url", "Sidekiq Pro or Enterprise credentials in a URL", h, []Part{Lit("https://"), N("hex", 8), Lit(":"), N("hex", 8), Lit("@enterprise.contribsys.com")}},
+		// AI, hosting and e-mail platforms, cross-checked against betterleaks and trufflehog
+		{"elevenlabs-api-key", "ElevenLabs API key", h, []Part{Lit("sk_"), N("hex", 48)}},
+		{"resend-api-key", "Resend API key", h, []Part{Lit("re_"), N("base58", 8), Lit("_"), N("base58", 24)}},
+		// Vercel documents the prefixes but not the length; 56 is what other scanners found
+		{"vercel-personal-token", "Vercel personal access token", h, []Part{Lit("vcp_"), N("url", 56)}},
+		{"vercel-integration-token", "Vercel integration token", h, []Part{Lit("vci_"), N("url", 56)}},
+		{"vercel-app-access-token", "Vercel app access token", h, []Part{Lit("vca_"), N("url", 56)}},
+		{"vercel-app-refresh-token", "Vercel app refresh token", h, []Part{Lit("vcr_"), N("url", 56)}},
+		{"vercel-ai-gateway-key", "Vercel AI Gateway API key", h, []Part{Lit("vck_"), N("url", 56)}},
+		{"railway-account-token", "Railway account token", h, []Part{Lit("rlwy_acct_"), Run("alnum", 32, 64)}},
+		{"railway-workspace-token", "Railway workspace token", h, []Part{Lit("rlwy_wksp_"), Run("alnum", 32, 64)}},
+		{"upstash-qstash-token", "Upstash QStash token", h, []Part{Lit("eyJVc2VySUQiOi"), Run("url", 113, 138)}},
 	}
 }

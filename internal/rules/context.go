@@ -49,12 +49,21 @@ func (c ContextFormat) regex() string {
 
 // Rule turns the format into a Rule. Placeholders ("changeme", "${X}") never count.
 func (c ContextFormat) Rule() *Rule {
-	min := c.MinEntropy
+	min, words := c.MinEntropy, mayBeWords[c.ID]
 	return &Rule{ID: c.ID, Description: c.Description, Severity: c.Severity, Keywords: c.Names,
 		// not Generated: DISCORD_PASSWORD="…" of the right length matches too, so each value has
 		// to look unguessable by itself
 		Regex: regexp.MustCompile(c.regex()), Group: 1,
-		Check: func(v string) bool { return !IsPlaceholder(v) && Entropy(v) >= min }}
+		Check: func(v string) bool {
+			return !IsPlaceholder(v) && Entropy(v) >= min && !(words && ClassChanges(v) < 0.3)
+		}}
+}
+
+// mayBeWords lists the formats of letters and digits whose length an identifier can have too:
+// merchantSalt: configMerchantSalt.
+var mayBeWords = map[string]bool{
+	"cohere-api-key": true, "mistral-api-key": true, "upstash-rest-token": true, "vercel-api-token": true,
+	"iyzico-api-key": true, "iyzico-sandbox-key": true, "paytr-merchant-key": true,
 }
 
 // Sample returns `<name>_key = "<value>"`, for tests.
@@ -151,5 +160,20 @@ func ContextFormats() []ContextFormat {
 		{"twitter-api-secret", "Twitter API secret", High, []string{"twitter"}, []Part{Cls(`a-z0-9`, 50, 50)}, 0},
 		{"yandex-aws-access-token", "Yandex AWS access token", High, []string{"yandex"}, []Part{Lit("YC"), Cls(`a-zA-Z0-9_\-`, 38, 38)}, 0},
 		{"zendesk-secret-key", "Zendesk secret key", High, []string{"zendesk"}, []Part{Cls(`a-z0-9`, 40, 40)}, 0},
+		// AI, hosting and database platforms. An entropy above 4 rules out hex digits, such as a commit
+		// or a checksum next to the name.
+		{"cohere-api-key", "Cohere API key", High, []string{"cohere"}, []Part{Cls(`A-Za-z0-9`, 40, 40)}, 4.1},
+		{"deepseek-api-key", "DeepSeek API key", High, []string{"deepseek"}, []Part{Lit("sk-"), Cls(`a-f0-9`, 32, 32)}, 3},
+		{"elevenlabs-api-key-legacy", "ElevenLabs API key (old format)", High, []string{"elevenlabs"}, []Part{Cls(`a-f0-9`, 32, 32)}, 3},
+		{"mistral-api-key", "Mistral API key", High, []string{"mistral"}, []Part{Cls(`A-Za-z0-9`, 32, 32)}, 4.1},
+		{"railway-token", "Railway project or API token", High, []string{"railway_token", "railway_api_token", "railway-token"}, []Part{Cls(`0-9a-f`, 8, 8), Lit("-"), Cls(`0-9a-f`, 4, 4), Lit("-"), Cls(`0-9a-f`, 4, 4), Lit("-"), Cls(`0-9a-f`, 4, 4), Lit("-"), Cls(`0-9a-f`, 12, 12)}, 2},
+		{"upstash-rest-token", "Upstash REST token", High, []string{"upstash"}, []Part{Cls(`A-Za-z0-9=_\-`, 32, 100)}, 4.1},
+		{"vercel-api-token", "Vercel API token (old format)", High, []string{"vercel"}, []Part{Cls(`A-Za-z0-9`, 24, 24)}, 3.8},
+		// Payment providers from Turkey. iyzico's documentation shows 32 characters, after "sandbox-" in
+		// its test system.
+		{"iyzico-api-key", "iyzico API or secret key", High, []string{"iyzi"}, []Part{Cls(`A-Za-z0-9`, 32, 32)}, 4.1},
+		{"iyzico-sandbox-key", "iyzico sandbox API or secret key", Low, []string{"iyzi"}, []Part{Lit("sandbox-"), Cls(`A-Za-z0-9`, 32, 32)}, 4},
+		// PayTR does not document the length, so the name has to be that of the key or the salt
+		{"paytr-merchant-key", "PayTR merchant key or salt", High, []string{"paytr_merchant_key", "paytr_merchant_salt", "paytrmerchantkey", "paytrmerchantsalt", "paytr_key", "paytr_salt", "merchant_salt", "merchantsalt"}, []Part{Cls(`A-Za-z0-9`, 14, 20)}, 3},
 	}
 }

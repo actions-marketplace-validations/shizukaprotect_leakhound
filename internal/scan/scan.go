@@ -284,7 +284,7 @@ type Scanner struct {
 	KeepTestSeverity bool
 	// ML is the classifier for secrets no rule describes; nil turns it off.
 	ML *ml.Model
-	// NoArchives skips zip, jar, tar and gzip files instead of scanning what they contain.
+	// NoArchives skips zip, jar, tar, gzip, bzip2, xz and zstd files instead of scanning what they contain.
 	NoArchives bool
 	// MLAll also reports the classifier's less certain findings, at low severity.
 	MLAll bool
@@ -906,8 +906,8 @@ func asciiLower(s string) string {
 // (or, for archives, MaxArchiveSize).
 func (s *Scanner) TooLarge() int64 { return s.tooLarge.Load() }
 
-// Packed is how many files were left out because they are compressed with xz, bzip2, zstd, 7-Zip
-// or RAR, which hushhound does not read.
+// Packed is how many files were left out because they are compressed with 7-Zip or RAR,
+// which hushhound does not read.
 func (s *Scanner) Packed() int64 { return s.packed.Load() }
 
 // Unopened is how many archives and compressed files ScanHistory or ScanStaged came across, by
