@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -308,8 +309,19 @@ func (s *Scanner) ScanHistory(repo string, revs []string) ([]Finding, error) {
 	// git log prints newest first: keep the last (oldest) sighting of each secret, among those of
 	// the highest severity
 	byFP := map[string]int{}
+	places := map[string][]Place{} // by key: the files it was added to, each at its oldest commit
+	placeAt := map[string]int{}    // by key and file: the index in places[key]
 	var uniq []Finding
 	for _, f := range findings {
+		if f.Secret != "" {
+			place, at := Place{f.File, f.Line, f.Commit}, f.key+f.File
+			if i, ok := placeAt[at]; ok {
+				places[f.key][i] = place
+			} else {
+				placeAt[at] = len(places[f.key])
+				places[f.key] = append(places[f.key], place)
+			}
+		}
 		if i, ok := byFP[f.key]; ok {
 			if f.Severity.Rank() >= uniq[i].Severity.Rank() {
 				uniq[i] = f
@@ -318,6 +330,14 @@ func (s *Scanner) ScanHistory(repo string, revs []string) ([]Finding, error) {
 		}
 		byFP[f.key] = len(uniq)
 		uniq = append(uniq, f)
+	}
+	for i := range uniq {
+		for _, p := range places[uniq[i].key] {
+			if p.File != uniq[i].File {
+				uniq[i].AlsoIn = append(uniq[i].AlsoIn, p)
+			}
+		}
+		sort.Slice(uniq[i].AlsoIn, func(a, b int) bool { return uniq[i].AlsoIn[a].File < uniq[i].AlsoIn[b].File })
 	}
 	assignFingerprints(uniq)
 	Sort(uniq)
@@ -430,6 +450,7 @@ func (s *Scanner) scanDiff(r io.Reader, withCommits bool) ([]Finding, error) {
 		file     string
 		skip     bool
 		inTest   bool
+		isYAML   bool
 		inHeader bool // between "diff --git" and the first "@@": only here is "+++ " a file name
 		newLine  int
 		out      []Finding
@@ -505,6 +526,7 @@ func (s *Scanner) scanDiff(r io.Reader, withCommits bool) ([]Finding, error) {
 			file = strings.TrimPrefix(p, "b/")
 			skip = s.excluded(file)
 			inTest = !s.KeepTestSeverity && IsTestPath(file)
+			isYAML = yamlFile(file)
 			if !skip && withCommits {
 				for _, f := range s.ScanPath(file) {
 					out = append(out, withCommit(f, cur))
@@ -562,11 +584,7 @@ func (s *Scanner) scanDiff(r io.Reader, withCommits bool) ([]Finding, error) {
 			} else if strings.Contains(added, "PRIVATE KEY") {
 				key.start(s.scanLine(file, newLine, added, inTest), added, false)
 			}
-			if (isNew || prev.isNew) && continued(prev.text) && startsQuoted(added) && !allowed(added) && !allowed(prev.text) {
-				joined := s.joinedFindings(file, newLine-1, prev.text, added, inTest, append(prev.found, found...))
-				setNames(prev.text, joined)
-				found = append(found, joined...)
-			}
+			found = append(found, s.pairFindings(file, newLine, prev.text, added, inTest, prev.found, found, prev.isNew, isNew, isYAML)...)
 			if mixed {
 				found = sureOnly(found)
 			}

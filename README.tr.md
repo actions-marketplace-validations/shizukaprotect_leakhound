@@ -52,6 +52,9 @@ brew tap shizukaprotect/hushhound https://github.com/shizukaprotect/hushhound
 brew install hushhound
 ```
 
+macOS dosyaları Apple Developer ID ile imzalı ve Apple onaylı değil. Tarayıcıyla indirilen dosyayı macOS
+açmayabilir; ne yapılacağı [İngilizce sayfada](README.md#install) yazıyor.
+
 **Scoop** (Windows):
 
 ```powershell

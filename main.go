@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -413,6 +414,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "hushhound:", cleanLines(err.Error()))
 		return exitError
+	}
+	if o.ml == "all" && slices.ContainsFunc(findings, func(f scan.Finding) bool { return f.RuleID == scan.MLRuleID && f.Severity == rules.Low }) {
+		fmt.Fprintln(stderr, "hushhound: note: --ml all also shows what the classifier is less sure of; expect about 1 false alarm in 4 findings (measured on CredData)")
 	}
 	if cmd == "staged" && len(findings) > 0 && !o.exitZero {
 		fmt.Fprintln(stderr, "\nhushhound: commit blocked. Remove the secret, or if it is not one, add \"hushhound:allow\" to the line\nor list it in .hushhound.json. To skip the check once: git commit --no-verify")

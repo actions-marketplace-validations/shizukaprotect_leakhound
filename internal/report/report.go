@@ -57,6 +57,17 @@ func Text(w io.Writer, findings []scan.Finding, o Options) error {
 		if f.Commit != "" {
 			fmt.Fprintf(w, "    commit:      %s (%s, %s)\n", f.Commit, Clean(f.Author), Clean(f.Date))
 		}
+		for i, p := range f.AlsoIn {
+			if i == 10 {
+				fmt.Fprintf(w, "                 and %d more file(s)\n", len(f.AlsoIn)-i)
+				break
+			}
+			label := ""
+			if i == 0 {
+				label = "also in:"
+			}
+			fmt.Fprintf(w, "    %-12s %s:%d (commit %.7s)\n", label, Clean(p.File), p.Line, p.Commit)
+		}
 		fmt.Fprintf(w, "    fingerprint: %s\n\n", f.Fingerprint)
 	}
 	if len(findings) == 0 {
@@ -86,7 +97,7 @@ func JSON(w io.Writer, findings []scan.Finding) error {
 // format holds: the redacted value unless --no-redact was given.
 func CSV(w io.Writer, findings []scan.Finding) error {
 	cw := csv.NewWriter(w)
-	header := []string{"severity", "rule", "description", "file", "line", "column", "lines", "secret", "fingerprint", "in_test", "confidence", "encoding", "verification", "commit", "author", "date"}
+	header := []string{"severity", "rule", "description", "file", "line", "column", "lines", "secret", "fingerprint", "in_test", "confidence", "encoding", "verification", "commit", "author", "date", "also_in"}
 	if err := cw.Write(header); err != nil {
 		return err
 	}
@@ -101,6 +112,10 @@ func CSV(w io.Writer, findings []scan.Finding) error {
 		for _, l := range f.Lines {
 			lines = append(lines, strconv.Itoa(l))
 		}
+		var also []string
+		for _, p := range f.AlsoIn {
+			also = append(also, fmt.Sprintf("%s:%d", Clean(p.File), p.Line))
+		}
 		conf := ""
 		if f.Confidence > 0 {
 			conf = strconv.FormatFloat(f.Confidence, 'f', 2, 64)
@@ -111,7 +126,7 @@ func CSV(w io.Writer, findings []scan.Finding) error {
 		}
 		row := []string{string(f.Severity), f.RuleID, Clean(f.Description), Clean(f.File), num(f.Line), num(f.Column),
 			strings.Join(lines, " "), Clean(f.Secret), f.Fingerprint, inTest, conf, f.Encoding, f.Verification,
-			f.Commit, Clean(f.Author), f.Date}
+			f.Commit, Clean(f.Author), f.Date, strings.Join(also, "; ")}
 		for i := range row {
 			row[i] = cellSafe(row[i])
 		}
@@ -236,7 +251,7 @@ func SARIF(w io.Writer, findings []scan.Finding, o Options) error {
 			msg += ": " + f.Secret
 		}
 		if f.Commit != "" {
-			msg += " (added in commit " + f.Commit + ")"
+			msg += " (added in commit " + f.Commit + alsoIn(f) + ")"
 		}
 		loc := sarifLocation{PhysicalLocation: sarifPhysical{ArtifactLocation: sarifArtifact{URI: fileURI(f.File)}}}
 		if f.Line > 0 {
@@ -286,7 +301,7 @@ func GitHub(w io.Writer, findings []scan.Finding) error {
 			msg += " (" + Clean(f.Secret) + ")"
 		}
 		if f.Commit != "" {
-			msg += " added in " + f.Commit
+			msg += " added in " + f.Commit + alsoIn(f)
 		}
 		if f.Verification != "" {
 			msg += "; " + verification(f) + accessText(f)
@@ -320,7 +335,7 @@ func Markdown(w io.Writer, findings []scan.Finding) error {
 		}
 		commit := ""
 		if len(f.Commit) >= 7 {
-			commit = "`" + f.Commit[:7] + "`"
+			commit = "`" + f.Commit[:7] + "`" + alsoIn(f)
 		}
 		secret := ""
 		if f.Secret != "" {
@@ -336,6 +351,14 @@ func Markdown(w io.Writer, findings []scan.Finding) error {
 		}
 	}
 	return nil
+}
+
+// alsoIn says in how many other files history found the secret.
+func alsoIn(f scan.Finding) string {
+	if len(f.AlsoIn) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", also in %d other file(s)", len(f.AlsoIn))
 }
 
 // lineList prints up to ten line numbers, then how many more.

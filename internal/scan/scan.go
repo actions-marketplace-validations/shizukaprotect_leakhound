@@ -61,7 +61,7 @@ type Finding struct {
 	InTest bool `json:"in_test,omitempty"`
 	// Confidence is the classifier's probability for ml-secret findings.
 	Confidence float64 `json:"confidence,omitempty"`
-	// Encoding says how the secret was hidden: base64, or split for "abc" + "def".
+	// Encoding says how the secret was hidden: base64, hex, url, or split for "abc" + "def".
 	Encoding string `json:"encoding,omitempty"`
 	// Verification is the provider's answer with --verify: live, rejected or unknown.
 	Verification string `json:"verification,omitempty"`
@@ -74,9 +74,19 @@ type Finding struct {
 	strong  bool    // nobody can guess the value, so its hash may be its fingerprint
 	peers   *[]peer // if not strong: all findings in the same place, this one included
 	name    string  // the name the value is assigned to, such as API_KEY, if it has one
-	Commit  string  `json:"commit,omitempty"`
-	Author  string  `json:"author,omitempty"`
-	Date    string  `json:"date,omitempty"`
+	// AlsoIn lists the other files ScanHistory saw the secret added to: it is reported once, but
+	// has to be removed from all of them.
+	AlsoIn []Place `json:"also_in,omitempty"`
+	Commit string  `json:"commit,omitempty"`
+	Author string  `json:"author,omitempty"`
+	Date   string  `json:"date,omitempty"`
+}
+
+// Place is where else a secret was found: the oldest commit that added it to the file.
+type Place struct {
+	File   string `json:"file"`
+	Line   int    `json:"line,omitempty"`
+	Commit string `json:"commit,omitempty"`
 }
 
 // Access is what a provider told about a live key. The values are the provider's, not checked.
@@ -582,19 +592,14 @@ func (s *Scanner) ScanReader(file string, r io.Reader) ([]Finding, error) {
 	var pem pemTracker
 	var prev string
 	inTest := !s.KeepTestSeverity && IsTestPath(file)
+	isYAML := yamlFile(file)
 	for n := 1; ; n++ {
 		line, err := br.ReadString('\n')
 		if len(line) > 0 {
 			text := strings.TrimRight(line, "\r\n")
 			pem.next(raw, text)
 			found := s.scanLine(file, n, text, inTest)
-			// "abc" +
-			//     "def": a string literal split across two lines
-			if continued(prev) && startsQuoted(text) && !allowed(text) {
-				joined := s.joinedFindings(file, n-1, prev, text, inTest, append(prevFound, found...))
-				setNames(prev, joined)
-				found = append(found, joined...)
-			}
+			found = append(found, s.pairFindings(file, n, prev, text, inTest, prevFound, found, true, true, isYAML)...)
 			pem.watch(len(raw), found, text)
 			raw = append(raw, found...)
 			prev, prevFound = text, found

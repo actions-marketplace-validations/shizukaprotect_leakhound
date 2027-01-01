@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+Suggested by @its-harsh-here and @freadfer in the
+[feedback discussion](https://github.com/orgs/community/discussions/216799).
+
+### Added
+- `history` lists the other files a secret was added to, since it has to be removed from all of them: `also in` in
+  the text report, `also_in` in JSON and as a last column in CSV, a count in the other formats.
+- Passwords in YAML on the line below their name are found: `password: |` with the value under it, and
+  `name: DB_PASSWORD` above `value: …`, as in Kubernetes manifests.
+- Keys written in hex, percent-encoded in a URL, or encoded in base64 up to three times are decoded. JSON has
+  `hex` and `url` as new values of `encoding`.
+- A key split into two string literals is also found if the line ends in a backslash, if the operator starts the
+  next line, and, for keys with a format of their own, if there is no operator at all.
+- `--ml all` says on standard error how many false alarms to expect.
+
 ## [0.20.0] — 2026-12-31
 
 New rules, two new hooks and more archive formats. No option, config or report format changes. Projects that
