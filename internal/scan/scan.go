@@ -82,6 +82,10 @@ type Finding struct {
 	Date   string  `json:"date,omitempty"`
 }
 
+// Same is equal for findings of the same secret, wherever they are. It is a hash of the value, so
+// it must not be written out.
+func (f *Finding) Same() string { return f.key }
+
 // Place is where else a secret was found: the oldest commit that added it to the file.
 type Place struct {
 	File   string `json:"file"`

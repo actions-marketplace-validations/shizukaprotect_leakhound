@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/shizukaprotect/hushhound/internal/config"
+	"github.com/shizukaprotect/hushhound/internal/fix"
 	"github.com/shizukaprotect/hushhound/internal/ml"
 	"github.com/shizukaprotect/hushhound/internal/report"
 	"github.com/shizukaprotect/hushhound/internal/rules"
@@ -52,12 +53,13 @@ Usage:
   hushhound history [flags] [repo] [rev...] scan every commit in a git repository's history
   hushhound staged  [flags] [repo]          scan staged changes (what the pre-commit hook runs)
   hushhound pre-push [flags] [remote [url]] scan the commits a "git push" is about to send (what the pre-push hook runs)
+  hushhound fix     [flags] [repo] [rev...] plan what to do about the secrets in the files and the history; changes nothing
   hushhound install-hook [--pre-push] [repo] install a git hook that runs "staged", or "pre-push"
   hushhound agent-hook                      PreToolUse hook for coding agents (Claude Code): refuse to write secrets
   hushhound rules                           list the built-in rules
   hushhound version
 
-Flags (scan, history, staged, pre-push):
+Flags (scan, history, staged, pre-push, fix):
 `
 
 // Exit codes.
@@ -97,7 +99,11 @@ func flags(name string, stderr io.Writer) (*flag.FlagSet, *options) {
 	fs.StringVar(&o.configPath, "config", "", "config file (default: <path>/"+config.FileName+")")
 	fs.StringVar(&o.baseline, "baseline", "", "ignore findings listed in this baseline file")
 	fs.StringVar(&o.writeBaseline, "write-baseline", "", "write all current findings to this baseline file and exit 0")
-	fs.StringVar(&o.minSeverity, "min-severity", "low", "report only findings at or above: low, medium or high")
+	least := "low"
+	if name == "fix" {
+		least = "medium"
+	}
+	fs.StringVar(&o.minSeverity, "min-severity", least, "report only findings at or above: low, medium or high")
 	fs.BoolVar(&o.noRedact, "no-redact", false, "print secrets in full (never use this in CI logs)")
 	fs.BoolVar(&o.exitZero, "exit-zero", false, "exit 0 even when secrets are found")
 	fs.BoolVar(&o.noColor, "no-color", false, "plain text output (also when NO_COLOR is set)")
@@ -137,7 +143,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "ml-features":
 		// undocumented: writes the classifier's training data (no secret values), see ml/README.md
 		return mlFeatures(rest, stdout, stderr)
-	case "scan", "history", "staged", "pre-push":
+	case "scan", "history", "staged", "pre-push", "fix":
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		f, _ := flags("scan", stdout)
@@ -170,7 +176,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		remote, target, revs = fs.Arg(0), ".", nil
 	}
-	if cmd != "history" && len(revs) > 0 {
+	if cmd != "history" && cmd != "fix" && len(revs) > 0 {
 		for _, a := range revs {
 			if strings.HasPrefix(a, "-") {
 				fmt.Fprintf(stderr, "hushhound %s: flags go before the path: hushhound %s %s … %s\n", cmd, cmd, a, target)
@@ -182,6 +188,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if o.format != "text" && o.format != "json" && o.format != "sarif" && o.format != "github" && o.format != "markdown" && o.format != "csv" {
 		fmt.Fprintf(stderr, "hushhound: unknown format %q\n", o.format)
+		return exitError
+	}
+	if cmd == "fix" && (o.format != "text" && o.format != "markdown" || o.writeBaseline != "") {
+		fmt.Fprintln(stderr, "hushhound fix: writes a plan as text or markdown; use \"hushhound history\" for other formats and for baselines")
 		return exitError
 	}
 	minRank, ok := map[string]int{"low": 0, "medium": 1, "high": 2}[o.minSeverity]
@@ -286,6 +296,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "hushhound: warning: this is a shallow clone, so older commits are missing and were not scanned; run \"git fetch --unshallow\" first (in GitHub Actions: fetch-depth: 0)")
 		}
 		findings, err = sc.ScanHistory(target, revs)
+	case "fix":
+		if err := scan.CheckRepo(target); err != nil {
+			fmt.Fprintln(stderr, "hushhound:", cleanLines(err.Error()))
+			return exitError
+		}
+		if scan.IsShallow(target) {
+			fmt.Fprintln(stderr, "hushhound: warning: this is a shallow clone, so older commits are missing and are not in the plan; run \"git fetch --unshallow\" first")
+		}
+		findings, err = sc.ScanHistory(target, revs)
+		if root := scan.TopLevel(target); err == nil && root != "" { // a bare repository has no files
+			now, errs := sc.ScanDir(root, true)
+			for _, e := range errs {
+				fmt.Fprintf(stderr, "hushhound: warning: %s\n", report.Clean(e.Error()))
+			}
+			findings = append(findings, now...)
+		}
 	case "pre-push":
 		if err := scan.CheckRepo(target); err != nil {
 			fmt.Fprintln(stderr, "hushhound:", cleanLines(err.Error()))
@@ -310,7 +336,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "hushhound: note: %d file(s) compressed with 7-Zip or RAR were not scanned; unpack them first\n", n)
 	}
 	if n := sc.Unopened(); n > 0 {
-		fmt.Fprintf(stderr, "hushhound: note: %d archive(s) or compressed file(s) were not opened, since %s reads only text; use \"hushhound scan\" to look inside\n", n, cmd)
+		fmt.Fprintf(stderr, "hushhound: note: %d archive(s) or compressed file(s) were not opened, since %s reads only text; use \"hushhound scan\" to look inside\n", n, map[bool]string{true: "history", false: cmd}[cmd == "fix"])
 	}
 	if n := sc.Nested(); n > 0 {
 		fmt.Fprintf(stderr, "hushhound: note: %d submodule(s) or nested repositories were not scanned; scan each by its own path\n", n)
@@ -392,6 +418,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	color := !o.noColor && o.output == "" && os.Getenv("NO_COLOR") == "" && isTerminal(stdout)
 	ropts := report.Options{Color: color, Version: getVersion()}
 	write := func(out io.Writer) error {
+		if cmd == "fix" {
+			leaks := fix.Group(findings, func(commit string) bool { return scan.Pushed(target, commit) })
+			if o.format == "markdown" {
+				return fix.Markdown(out, leaks)
+			}
+			return fix.Text(out, leaks, color)
+		}
 		switch o.format {
 		case "json":
 			return report.JSON(out, findings)

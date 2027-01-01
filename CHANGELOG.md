@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
-Suggested by @its-harsh-here and @freadfer in the
+## [0.21.0] — 2027-01-01
+
+A plan for what to do after a leak, and fewer missed secrets. No option or config changes. JSON reports get a
+new field and CSV reports a new last column, and projects that were clean may get new findings.
+
+Several of these were suggested by @its-harsh-here and @freadfer in the
 [feedback discussion](https://github.com/orgs/community/discussions/216799).
 
 ### Added
@@ -15,6 +20,13 @@ Suggested by @its-harsh-here and @freadfer in the
 - A key split into two string literals is also found if the line ends in a backslash, if the operator starts the
   next line, and, for keys with a format of their own, if there is no operator at all.
 - `--ml all` says on standard error how many false alarms to expect.
+- `hushhound fix` plans what to do about the secrets in the files and the history, the most urgent first: where
+  each one is, whether it was pushed, how to revoke it at its provider, and what to do about the commit. It changes
+  nothing.
+
+### Documentation
+- The macOS binaries are not signed or notarized; the README says what to do if macOS blocks one. @murasanca tested
+  0.20.0 on a Mac with Apple silicon.
 
 ## [0.20.0] — 2026-12-31
 

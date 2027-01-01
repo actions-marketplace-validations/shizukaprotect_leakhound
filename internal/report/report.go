@@ -377,6 +377,17 @@ func lineList(lines []int) string {
 	return b.String()
 }
 
+// Verification describes a --verify result for people, or returns "" if there is none.
+func Verification(f scan.Finding) string {
+	if f.Verification == "" {
+		return ""
+	}
+	return verification(f) + accessText(f)
+}
+
+// MarkdownText makes text from a scanned repository plain in Markdown.
+func MarkdownText(s string) string { return markdownText(s) }
+
 // verification describes a --verify result for people.
 func verification(f scan.Finding) string {
 	switch f.Verification {

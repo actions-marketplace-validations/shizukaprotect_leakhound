@@ -710,3 +710,9 @@ func Ignored(root, file string) bool {
 func HasCommit(dir, id string) bool {
 	return gitCmd(dir, "cat-file", "-e", id+"^{commit}").Run() == nil
 }
+
+// Pushed reports whether commit is on a remote branch, as far as the repository at dir knows.
+func Pushed(dir, commit string) bool {
+	out, err := gitCmd(dir, "for-each-ref", "--count=1", "--contains", commit, "refs/remotes").Output()
+	return err == nil && len(out) > 0
+}
